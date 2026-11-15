@@ -3,6 +3,7 @@ package de.bwaldvogel.mongo.exception;
 public enum ErrorCode {
     BadValue(2),
     FailedToParse(9),
+    Unauthorized(13),
     TypeMismatch(14),
     IllegalOperation(20),
     IndexNotFound(27),
