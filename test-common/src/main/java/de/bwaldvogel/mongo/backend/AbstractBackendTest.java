@@ -80,6 +80,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.concurrent.CustomizableThreadFactory;
 
+import com.mongodb.ConnectionString;
 import com.mongodb.DBRef;
 import com.mongodb.DuplicateKeyException;
 import com.mongodb.MongoClientSettings;
@@ -169,6 +170,26 @@ public abstract class AbstractBackendTest extends AbstractTest {
         @Override
         MongoCollection<Document> collection() {
             return collection;
+        }
+
+    }
+
+    @Nested
+    class Distinct extends DistinctTests {
+
+        @Override
+        MongoCollection<Document> collection() {
+            return collection;
+        }
+
+        @Override
+        MongoDatabase database() {
+            return db;
+        }
+
+        @Override
+        ConnectionString connectionString() {
+            return connectionString;
         }
 
     }
@@ -704,108 +725,6 @@ public abstract class AbstractBackendTest extends AbstractTest {
     }
 
     @Test
-    void testDistinctQuery() {
-        collection.insertOne(json("_id: 1, n: null"));
-        collection.insertOne(json("_id: 2, n: 3"));
-        collection.insertOne(json("_id: 3, n: 1"));
-        collection.insertOne(json("_id: 4, n: 2"));
-        collection.insertOne(json("_id: 5, n: 1.0"));
-        collection.insertOne(json("_id: 6, n: 1"));
-        collection.insertOne(json("_id: 7, n: -0.0"));
-        collection.insertOne(json("_id: 8, n: 0"));
-
-        assertThat(collection.distinct("n", Integer.class))
-            .containsExactly(null, 0, 1, 2, 3);
-
-        assertThat(collection.distinct("n", json("n: {$gt: 1}"), Integer.class))
-            .containsExactly(2, 3);
-
-        assertThat(collection.distinct("foobar", String.class)).isEmpty();
-
-        assertThat(collection.distinct("_id", Integer.class))
-            .hasSize((int) collection.countDocuments());
-    }
-
-    // https://github.com/bwaldvogel/mongo-java-server/issues/44
-    @Test
-    void testDistinctUuids_legacy() {
-        MongoClientSettings legacyUuidSettings = MongoClientSettings.builder()
-            .applyConnectionString(connectionString)
-            .uuidRepresentation(UuidRepresentation.JAVA_LEGACY)
-            .build();
-        try (MongoClient clientWithLegacyUuid = MongoClients.create(legacyUuidSettings)) {
-            MongoCollection<Document> collectionWithLegacyUuid = clientWithLegacyUuid.getDatabase(collection.getNamespace().getDatabaseName()).getCollection(collection.getNamespace().getCollectionName());
-
-            collectionWithLegacyUuid.insertOne(json("_id: 1, n: null"));
-            collectionWithLegacyUuid.insertOne(json("_id: 2").append("n", new UUID(0, 1)));
-            collectionWithLegacyUuid.insertOne(json("_id: 3").append("n", new UUID(1, 0)));
-            collectionWithLegacyUuid.insertOne(json("_id: 4").append("n", new UUID(0, 2)));
-            collectionWithLegacyUuid.insertOne(json("_id: 5").append("n", new UUID(1, 1)));
-            collectionWithLegacyUuid.insertOne(json("_id: 6").append("n", new UUID(1, 0)));
-
-            assertThat(collectionWithLegacyUuid.distinct("n", UUID.class))
-                .containsExactly(
-                    null,
-                    new UUID(0, 1),
-                    new UUID(0, 2),
-                    new UUID(1, 0),
-                    new UUID(1, 1)
-                );
-        }
-    }
-
-    @Test
-    void testDistinctUuids() {
-        collection.insertOne(json("_id: 1, n: null"));
-        collection.insertOne(json("_id: 2").append("n", new UUID(0, 1)));
-        collection.insertOne(json("_id: 3").append("n", new UUID(1, 0)));
-        collection.insertOne(json("_id: 4").append("n", new UUID(0, 2)));
-        collection.insertOne(json("_id: 5").append("n", new UUID(1, 1)));
-        collection.insertOne(json("_id: 6").append("n", new UUID(1, 0)));
-
-        assertThat(collection.distinct("n", UUID.class))
-            .containsExactly(
-                null,
-                new UUID(0, 1),
-                new UUID(0, 2),
-                new UUID(1, 0),
-                new UUID(1, 1)
-            );
-    }
-
-    // https://github.com/bwaldvogel/mongo-java-server/issues/70
-    @Test
-    void testDistinctArrayField() {
-        collection.insertOne(json("_id: 1, n: null"));
-        collection.insertOne(json("_id: 2").append("n", List.of(1, 2, 3)));
-        collection.insertOne(json("_id: 3").append("n", List.of(3, 4, 5)));
-        collection.insertOne(json("_id: 4").append("n", 6));
-
-        assertThat(collection.distinct("n", Integer.class))
-            .containsExactly(null, 1, 2, 3, 4, 5, 6);
-    }
-
-    @Test
-    void testDistinct_documentArray() {
-        collection.insertOne(json("_id: 1, n: null"));
-        collection.insertOne(json("_id: 2, n: [{item: 1}, {item: 2}]"));
-        collection.insertOne(json("_id: 3, n: {item: 3}"));
-        collection.insertOne(json("_id: 4, n: {item: [4, 5]}"));
-        collection.insertOne(json("_id: 5, n: {}"));
-
-        assertThat(collection.distinct("n.item", Integer.class))
-            .containsExactly(1, 2, 3, 4, 5);
-    }
-
-    // https://github.com/bwaldvogel/mongo-java-server/issues/178
-    @Test
-    void testDistinct_missingCollection() {
-        MongoCollection<Document> missingCollection = db.getCollection("does-not-exist");
-
-        assertThat(missingCollection.distinct("x", Integer.class)).isEmpty();
-    }
-
-    @Test
     public void testInsertQueryAndSortBinaryTypes() {
         byte[] highBytes = new byte[16];
         Arrays.fill(highBytes, (byte) 0xFF);
@@ -914,22 +833,6 @@ public abstract class AbstractBackendTest extends AbstractTest {
         assertThatExceptionOfType(MongoQueryException.class)
             .isThrownBy(() -> collection.find(json("_id: {$type: 16.3}")).first())
             .withMessageStartingWith("Command execution failed on MongoDB server with error 2 (BadValue): 'Invalid numerical type code: 16.3'");
-    }
-
-    @Test
-    void testDistinctQueryWithDot() {
-        collection.insertOne(json("a: {b: 1}"));
-        collection.insertOne(json("a: {b: 1}"));
-        collection.insertOne(json("a: {b: 1}"));
-        collection.insertOne(json("a: {b: 2}"));
-        collection.insertOne(json("a: {b: 3}"));
-        collection.insertOne(json("a: {b: null}"));
-        collection.insertOne(json("a: null"));
-
-        assertThat(collection.distinct("a.b", Integer.class))
-            .containsExactly(null, 1, 2, 3);
-
-        assertThat(collection.distinct("a.c", Integer.class)).isEmpty();
     }
 
     @Test
@@ -4991,40 +4894,6 @@ public abstract class AbstractBackendTest extends AbstractTest {
                 json("_id: 13"),
                 json("_id:  2, a: null"),
                 json("_id:  1, a: []")
-            );
-    }
-
-    @Test
-    void testDistinctEmbeddedDocument() {
-        collection.insertOne(json("_id:  1, a: {b: 1, c: 0}"));
-        collection.insertOne(json("_id:  2, a: {b: null}"));
-        collection.insertOne(json("_id:  3, a: {b: 1, c: null}"));
-        collection.insertOne(json("_id:  4, a: {b: 1.0, c: 0}"));
-        collection.insertOne(json("_id:  5, a: {b: 1.0, c: 0.0}"));
-        collection.insertOne(json("_id:  6, a: {b: 1.0, c: null}"));
-        collection.insertOne(json("_id:  7, a: {b: {c: 1.0}}"));
-        collection.insertOne(json("_id:  8, a: {c: 0, b: 1.0}"));
-        collection.insertOne(json("_id:  9, a: {c: 0, b: null}"));
-        collection.insertOne(json("_id: 10, a: {b: 1}"));
-        collection.insertOne(json("_id: 11, a: {b: {c: 0.0}}"));
-        collection.insertOne(json("_id: 12"));
-        collection.insertOne(json("_id: 13, a: {c: 0}"));
-        collection.insertOne(json("_id: 14, a: {c: null}"));
-        collection.insertOne(json("_id: 15, a: null"));
-
-        assertThat(collection.distinct("a", Document.class))
-            .containsExactlyInAnyOrder(
-                json("b: 1, c: 0"),
-                json("b: null"),
-                json("b: 1, c: null"),
-                json("b: {c: 1.0}"),
-                json("b: 1.0, c: 0"),
-                json("b: null, c: 0"),
-                json("b: 1"),
-                json("b: {c: 0.0}"),
-                json("c: 0"),
-                json("c: null"),
-                null
             );
     }
 
