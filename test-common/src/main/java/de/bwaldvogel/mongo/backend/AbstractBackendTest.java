@@ -495,6 +495,108 @@ public abstract class AbstractBackendTest extends AbstractTest {
     }
 
     @Test
+    void testGetParameter() {
+        assertThat(runCommand(json("getParameter: 1, featureCompatibilityVersion: 1")))
+            .isEqualTo(json("featureCompatibilityVersion: {version: '7.0'}, ok: 1.0"));
+
+        assertThat(runCommand(json("getParameter: 1, quiet: 1, logLevel: 1")))
+            .isEqualTo(json("quiet: false, logLevel: 0, ok: 1.0"));
+
+        assertThat(runCommand(json("getParameter: {allParameters: false}, logLevel: 1")))
+            .isEqualTo(json("logLevel: 0, ok: 1.0"));
+    }
+
+    @Test
+    void testGetParameterIgnoresUnknownParameters() {
+        assertThat(runCommand(json("getParameter: 1, quiet: 1, unknownParameter: 1")))
+            .isEqualTo(json("quiet: false, ok: 1.0"));
+    }
+
+    @Test
+    void testGetParameterWithDetails() {
+        assertThat(runCommand(json("getParameter: {showDetails: true}, authenticationMechanisms: 1")))
+            .isEqualTo(json("authenticationMechanisms:"
+                + " {value: ['MONGODB-X509', 'SCRAM-SHA-1', 'SCRAM-SHA-256'], settableAtRuntime: false, settableAtStartup: true}, ok: 1.0"));
+    }
+
+    @Test
+    public void testGetAllParameters() {
+        Document allParameters = runCommand(json("getParameter: {allParameters: true}"));
+        assertThat(allParameters)
+            .containsEntry("featureCompatibilityVersion", json("version: '7.0'"))
+            .containsEntry("quiet", false)
+            .containsEntry("logLevel", 0)
+            .containsEntry("authenticationMechanisms", List.of("MONGODB-X509", "SCRAM-SHA-1", "SCRAM-SHA-256"))
+            .containsEntry("ok", 1.0);
+    }
+
+    @Test
+    public void testGetAllParametersWithDetails() {
+        Document allParameters = runCommand(json("getParameter: {allParameters: true, showDetails: true}"));
+        assertThat(allParameters)
+            .containsEntry("featureCompatibilityVersion", json("value: {version: '7.0'}, settableAtRuntime: false, settableAtStartup: false"))
+            .containsEntry("quiet", json("value: false, settableAtRuntime: true, settableAtStartup: true"))
+            .containsEntry("logLevel", json("value: 0, settableAtRuntime: true, settableAtStartup: true"))
+            .containsEntry("authenticationMechanisms",
+                json("value: ['MONGODB-X509', 'SCRAM-SHA-1', 'SCRAM-SHA-256'], settableAtRuntime: false, settableAtStartup: true"))
+            .containsEntry("ok", 1.0);
+    }
+
+    @Test
+    public void testGetAllParametersWithStar() {
+        Document allParameters = runCommand(json("getParameter: '*'"));
+        assertThat(allParameters)
+            .containsEntry("featureCompatibilityVersion", json("version: '7.0'"))
+            .containsEntry("quiet", false)
+            .containsEntry("logLevel", 0)
+            .containsEntry("authenticationMechanisms", List.of("MONGODB-X509", "SCRAM-SHA-1", "SCRAM-SHA-256"))
+            .containsEntry("ok", 1.0);
+    }
+
+    @Test
+    void testGetParameterWithNumericOptions() {
+        assertThat(runCommand(json("getParameter: {showDetails: 1}, logLevel: 1")))
+            .isEqualTo(json("logLevel: {value: 0, settableAtRuntime: true, settableAtStartup: true}, ok: 1.0"));
+        assertThat(runCommand(json("getParameter: {showDetails: 0}, logLevel: 1")))
+            .isEqualTo(json("logLevel: 0, ok: 1.0"));
+        assertThat(runCommand(json("getParameter: {allParameters: 1}"))).containsEntry("logLevel", 0);
+        assertThat(runCommand(json("getParameter: {allParameters: null}, logLevel: 1")))
+            .isEqualTo(json("logLevel: 0, ok: 1.0"));
+    }
+
+    @Test
+    void testGetParameterWithNonBooleanOptions() {
+        assertThatExceptionOfType(MongoCommandException.class)
+            .isThrownBy(() -> runCommand(json("getParameter: {allParameters: 'true'}")))
+            .withMessageStartingWith("Command execution failed on MongoDB server with error 14 (TypeMismatch):"
+                + " 'BSON field 'getParameter.allParameters' is the wrong type 'string', expected types '[bool, long, int, decimal, double']'");
+
+        assertThatExceptionOfType(MongoCommandException.class)
+            .isThrownBy(() -> runCommand(json("getParameter: {showDetails: 'yes'}, logLevel: 1")))
+            .withMessageStartingWith("Command execution failed on MongoDB server with error 14 (TypeMismatch):"
+                + " 'BSON field 'getParameter.showDetails' is the wrong type 'string', expected types '[bool, long, int, decimal, double']'");
+    }
+
+    @Test
+    void testGetParameterOutsideAdminDatabase() {
+        assertThatExceptionOfType(MongoCommandException.class)
+            .isThrownBy(() -> db.runCommand(json("getParameter: 1, logLevel: 1")))
+            .withMessageStartingWith("Command execution failed on MongoDB server with error 13 (Unauthorized):"
+                + " 'getParameter may only be run against the admin database.'");
+    }
+
+    @Test
+    void testGetParameterWithoutKnownParameter() {
+        assertThatExceptionOfType(MongoCommandException.class)
+            .isThrownBy(() -> runCommand(json("getParameter: 1, unknownParameter: 1")))
+            .withMessageStartingWith("Command execution failed on MongoDB server with error 72 (InvalidOptions): 'no option found to get'");
+
+        assertThatExceptionOfType(MongoCommandException.class)
+            .isThrownBy(() -> runCommand(json("getParameter: 1")))
+            .withMessageStartingWith("Command execution failed on MongoDB server with error 72 (InvalidOptions): 'no option found to get'");
+    }
+
+    @Test
     void testCompoundDateIdUpserts() {
         Document query = json("_id: {$lt: {n: 'a', t: 10}, $gte: {n: 'a', t: 1}}");
 
