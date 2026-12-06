@@ -170,6 +170,7 @@ public abstract class AbstractMongoBackend implements MongoBackend {
             case CONNECTION_STATUS -> handleConnectionStatus();
             case HOST_INFO -> handleHostInfo();
             case GET_CMD_LINE_OPTS -> handleGetCmdLineOpts();
+            case GET_PARAMETER -> handleGetParameter(query);
             case END_SESSIONS -> {
                 log.debug("endSessions on admin database");
                 yield successResponse();
@@ -355,6 +356,10 @@ public abstract class AbstractMongoBackend implements MongoBackend {
 
     @Override
     public Document handleCommand(String databaseName, DatabaseCommand command, Document query) {
+        if (command.getCommand().isAdminOnly() && !databaseName.equals(ADMIN_DB_NAME)) {
+            throw new MongoServerError(ErrorCode.Unauthorized,
+                command.getCommand().getName() + " may only be run against the admin database.");
+        }
         return switch (command.getCommand()) {
             case IS_MASTER -> handleIsMaster();
             case HELLO -> handleHello();
@@ -364,13 +369,6 @@ public abstract class AbstractMongoBackend implements MongoBackend {
             case KILL_CURSORS -> handleKillCursors(query);
             case PING -> successResponse();
             case SERVER_STATUS -> getServerStatus();
-            case GET_PARAMETER -> {
-                if (!databaseName.equals(ADMIN_DB_NAME)) {
-                    throw new MongoServerError(ErrorCode.Unauthorized,
-                        command.getQueryValue() + " may only be run against the admin database.");
-                }
-                yield handleGetParameter(query);
-            }
             default -> {
                 if (databaseName.equals(ADMIN_DB_NAME)) {
                     yield handleAdminCommand(command, query);
