@@ -49,7 +49,7 @@ public enum Command {
     DB_STATS("dbStats"),
     GET_CMD_LINE_OPTS("getCmdLineOpts"),
     GET_LOG("getLog"),
-    GET_PARAMETER("getParameter"),
+    GET_PARAMETER("getParameter", true),
     HOST_INFO("hostInfo"),
     PING("ping"),
     SERVER_STATUS("serverStatus"),
@@ -60,6 +60,7 @@ public enum Command {
     TRIGGER_INTERNAL_EXCEPTION("triggerInternalException");
 
     private final String name;
+    private final boolean adminOnly;
     private static final Map<String, Command> LOOKUP;
 
     static {
@@ -71,11 +72,20 @@ public enum Command {
     }
 
     Command(String name) {
+        this(name, false);
+    }
+
+    Command(String name, boolean adminOnly) {
         this.name = name;
+        this.adminOnly = adminOnly;
     }
 
     String getName() {
         return name;
+    }
+
+    boolean isAdminOnly() {
+        return adminOnly;
     }
 
     public static Command parseString(String commandName) {
