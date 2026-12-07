@@ -11,6 +11,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mockito;
 
 import de.bwaldvogel.mongo.MongoBackend;
@@ -169,12 +171,14 @@ class AbstractMongoBackendTest {
                 + " expected types '[bool, long, int, decimal, double']");
     }
 
-    @Test
-    void testGetParameter_outsideAdminDatabase() {
+    @ParameterizedTest
+    @EnumSource(value = Command.class,
+        names = {"GET_PARAMETER", "LIST_DATABASES", "RENAME_COLLECTION", "GET_LOG", "GET_CMD_LINE_OPTS", "REPL_SET_GET_STATUS"})
+    void testAdminOnlyCommand_outsideAdminDatabase(Command command) {
         assertThatExceptionOfType(MongoServerError.class)
-            .isThrownBy(() -> backend.handleCommand("testdb", DatabaseCommand.of(Command.GET_PARAMETER),
-                json("getParameter: 1, logLevel: 1")))
-            .withMessage("[Error 13] getParameter may only be run against the admin database.");
+            .isThrownBy(() -> backend.handleCommand("testdb", DatabaseCommand.of(command),
+                new Document(command.getName(), 1)))
+            .withMessage("[Error 13] " + command.getName() + " may only be run against the admin database.");
     }
 
     private Document getParameter(Document query) {

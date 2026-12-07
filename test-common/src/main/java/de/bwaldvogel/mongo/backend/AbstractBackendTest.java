@@ -637,12 +637,22 @@ public abstract class AbstractBackendTest extends AbstractTest {
                 + " 'BSON field 'getParameter.showDetails' is the wrong type 'string', expected types '[bool, long, int, decimal, double']'");
     }
 
-    @Test
-    void testGetParameterOutsideAdminDatabase() {
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "getParameter: 1, logLevel: 1",
+        "listDatabases: 1",
+        "renameCollection: 'testdb.a', to: 'testdb.b'",
+        "getLog: 'global'",
+        "getCmdLineOpts: 1",
+        "replSetGetStatus: 1"
+    })
+    void testAdminOnlyCommandOutsideAdminDatabase(String command) {
+        Document commandDocument = json(command);
+        String commandName = commandDocument.keySet().iterator().next();
         assertThatExceptionOfType(MongoCommandException.class)
-            .isThrownBy(() -> db.runCommand(json("getParameter: 1, logLevel: 1")))
+            .isThrownBy(() -> db.runCommand(commandDocument))
             .withMessageStartingWith("Command execution failed on MongoDB server with error 13 (Unauthorized):"
-                + " 'getParameter may only be run against the admin database.'");
+                + " '" + commandName + " may only be run against the admin database.'");
     }
 
     @Test

@@ -25,7 +25,7 @@ public enum Command {
     // Replication
     HELLO("hello"),
     IS_MASTER("isMaster"),
-    REPL_SET_GET_STATUS("replSetGetStatus"),
+    REPL_SET_GET_STATUS("replSetGetStatus", true),
 
     // Session
     END_SESSIONS("endSessions"),
@@ -38,17 +38,17 @@ public enum Command {
     DROP_INDEXES("dropIndexes"),
     KILL_CURSORS("killCursors"),
     LIST_COLLECTIONS("listCollections"),
-    LIST_DATABASES("listDatabases"),
+    LIST_DATABASES("listDatabases", true),
     LIST_INDEXES("listIndexes"),
-    RENAME_COLLECTION("renameCollection"),
+    RENAME_COLLECTION("renameCollection", true),
 
     // Diagnostic
     BUILD_INFO("buildInfo"),
     COLL_STATS("collStats"),
     CONNECTION_STATUS("connectionStatus"),
     DB_STATS("dbStats"),
-    GET_CMD_LINE_OPTS("getCmdLineOpts"),
-    GET_LOG("getLog"),
+    GET_CMD_LINE_OPTS("getCmdLineOpts", true),
+    GET_LOG("getLog", true),
     GET_PARAMETER("getParameter", true),
     HOST_INFO("hostInfo"),
     PING("ping"),
