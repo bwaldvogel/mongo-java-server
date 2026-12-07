@@ -79,7 +79,6 @@ import com.mongodb.MongoNamespace;
 import com.mongodb.MongoQueryException;
 import com.mongodb.MongoServerException;
 import com.mongodb.MongoWriteException;
-import com.mongodb.ReadPreference;
 import com.mongodb.ServerCursor;
 import com.mongodb.WriteConcern;
 import com.mongodb.client.MongoClient;
@@ -87,9 +86,7 @@ import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoCursor;
 import com.mongodb.client.MongoDatabase;
-import com.mongodb.client.model.CountOptions;
 import com.mongodb.client.model.CreateCollectionOptions;
-import com.mongodb.client.model.EstimatedDocumentCountOptions;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.FindOneAndUpdateOptions;
 import com.mongodb.client.model.IndexOptions;
@@ -239,6 +236,21 @@ public abstract class AbstractBackendTest extends AbstractTest {
         @Override
         void assumePushSliceTestsEnabled() {
             AbstractBackendTest.this.assumePushSliceTestsEnabled();
+        }
+
+    }
+
+    @Nested
+    class Count extends CountTests {
+
+        @Override
+        MongoCollection<Document> collection() {
+            return collection;
+        }
+
+        @Override
+        MongoDatabase database() {
+            return db;
         }
 
     }
@@ -551,81 +563,6 @@ public abstract class AbstractBackendTest extends AbstractTest {
     }
 
     @Test
-    void testCountCommand() {
-        assertThat(db.runCommand(new Document("count", getCollectionName())))
-            .isEqualTo(json("ok: 1.0, n: 0"));
-
-        collection.insertOne(json("_id: 1"));
-        collection.insertOne(json("_id: 2"));
-        collection.insertOne(json("_id: 3"));
-
-        assertThat(db.runCommand(new Document("count", getCollectionName()).append("query", json("_id: 2"))))
-            .isEqualTo(json("ok: 1.0, n: 1"));
-
-        assertThat(db.runCommand(new Document("count", getCollectionName()).append("query", json(""))))
-            .isEqualTo(json("ok: 1.0, n: 3"));
-
-        assertThat(db.runCommand(new Document("count", getCollectionName()).append("query", json("_id: 4"))))
-            .isEqualTo(json("ok: 1.0, n: 0"));
-
-        assertThat(db.runCommand(new Document("count", getCollectionName()).append("maxTimeMS", 5000)))
-            .isEqualTo(json("ok: 1.0, n: 3"));
-    }
-
-    @Test
-    void testNonPrimaryCountCommand() {
-        assertThat(collection.withReadPreference(ReadPreference.nearest()).countDocuments()).isZero();
-    }
-
-    @Test
-    @SuppressWarnings("deprecation")
-    void testCountCommandWithQuery() {
-        collection.insertOne(json("n:1"));
-        collection.insertOne(json("n:2"));
-        collection.insertOne(json("n:2"));
-        assertThat(collection.countDocuments(json("n:2"))).isEqualTo(2);
-    }
-
-    @Test
-    @SuppressWarnings("deprecation")
-    void testCountCommandWithSkipAndLimit() {
-        collection.insertOne(json("x: 1"));
-        collection.insertOne(json("x: 1"));
-        collection.insertOne(json("x: 2"));
-        collection.insertOne(json("x: 1"));
-        collection.insertOne(json("x: 2"));
-        collection.insertOne(json("x: 1"));
-
-        assertThat(collection.countDocuments(json("x: 1"), new CountOptions().skip(4).limit(2))).isEqualTo(0);
-        assertThat(collection.countDocuments(json("x: 1"), new CountOptions().limit(3))).isEqualTo(3);
-        assertThat(collection.countDocuments(json("x: 1"), new CountOptions().limit(10))).isEqualTo(4);
-        assertThat(collection.countDocuments(json("x: 1"), new CountOptions().skip(1))).isEqualTo(3);
-    }
-
-    @Test
-    void testCountDocuments() {
-        assertThat(collection.countDocuments()).isZero();
-    }
-
-    @Test
-    void testCountDocumentsWithQuery() {
-        collection.insertOne(json("n:1"));
-        collection.insertOne(json("n:2"));
-        collection.insertOne(json("n:2"));
-        assertThat(collection.countDocuments(json("n:2"))).isEqualTo(2);
-    }
-
-    @Test
-    void testEstimatedDocumentCount() {
-        assertThat(collection.estimatedDocumentCount()).isEqualTo(0);
-        collection.insertOne(json("n:1"));
-        collection.insertOne(json("n:2"));
-        collection.insertOne(json("n:2"));
-        assertThat(collection.estimatedDocumentCount()).isEqualTo(3);
-        assertThat(collection.estimatedDocumentCount(new EstimatedDocumentCountOptions().maxTime(1, TimeUnit.SECONDS))).isEqualTo(3);
-    }
-
-    @Test
     public void testCurrentOperations() {
         Document currentOperations = getAdminDb().getCollection("$cmd.sys.inprog").find().first();
         assertThat(currentOperations).isNotNull();
@@ -710,14 +647,6 @@ public abstract class AbstractBackendTest extends AbstractTest {
         assertThat(stats.getLong("collections")).isEqualTo(2);
         assertThat(stats.getLong("indexes")).isEqualTo(2);
         assertThat(stats.getDouble("dataSize")).isEqualTo(66.0);
-    }
-
-    @Test
-    void testDeleteDecrementsCount() {
-        collection.insertOne(json("key: 'value'"));
-        assertThat(collection.countDocuments()).isEqualTo(1);
-        collection.deleteOne(json(""));
-        assertThat(collection.countDocuments()).isZero();
     }
 
     @Test
@@ -1265,13 +1194,6 @@ public abstract class AbstractBackendTest extends AbstractTest {
     }
 
     @Test
-    void testInsertIncrementsCount() {
-        assertThat(collection.countDocuments()).isZero();
-        collection.insertOne(json("key: 'value'"));
-        assertThat(collection.countDocuments()).isEqualTo(1);
-    }
-
-    @Test
     void testInsertQuery() {
         assertThat(collection.countDocuments()).isEqualTo(0);
 
@@ -1346,69 +1268,10 @@ public abstract class AbstractBackendTest extends AbstractTest {
     }
 
     @Test
-    void testQueryCount() {
-        for (int i = 0; i < 100; i++) {
-            collection.insertOne(json(""));
-        }
-        assertThat(collection.countDocuments()).isEqualTo(100);
-
-        Document obj = json("_id: 1");
-        assertThat(collection.countDocuments(obj)).isEqualTo(0);
-        collection.insertOne(obj);
-        assertThat(collection.countDocuments(obj)).isEqualTo(1);
-    }
-
-    @Test
-    void testQueryLimitEmptyQuery() {
-        for (int i = 0; i < 5; i++) {
-            collection.insertOne(json(""));
-        }
-        assertThat(collection.countDocuments(json(""), new CountOptions().limit(1))).isEqualTo(1);
-        assertThat(collection.countDocuments(json(""), new CountOptions().limit(-1))).isEqualTo(5);
-        assertThat(collection.countDocuments(json(""))).isEqualTo(5);
-    }
-
-    @Test
-    void testQueryLimitSimpleQuery() {
-        for (int i = 0; i < 5; i++) {
-            collection.insertOne(json("a: 1"));
-        }
-        assertThat(collection.countDocuments(json("a: 1"), new CountOptions().limit(1))).isEqualTo(1);
-        assertThat(collection.countDocuments(json("a: 1"), new CountOptions().limit(-1))).isEqualTo(5);
-        assertThat(collection.countDocuments(json("a: 1"))).isEqualTo(5);
-    }
-
-    @Test
     void testQueryNull() {
         Document object = json("_id: 1");
         collection.insertOne(object);
         assertThat(collection.find(json("foo: null")).first()).isEqualTo(object);
-    }
-
-    @Test
-    void testQuerySkipLimitEmptyQuery() {
-        assertThat(collection.countDocuments(json(""), new CountOptions().skip(3))).isEqualTo(0);
-
-        for (int i = 0; i < 10; i++) {
-            collection.insertOne(json(""));
-        }
-
-        assertThat(collection.countDocuments(json(""), new CountOptions().skip(3))).isEqualTo(7);
-        assertThat(collection.countDocuments(json(""), new CountOptions().skip(15))).isEqualTo(0);
-        assertThat(collection.countDocuments(json(""), new CountOptions().skip(3).limit(5))).isEqualTo(5);
-    }
-
-    @Test
-    void testQuerySkipLimitSimpleQuery() {
-        assertThat(collection.countDocuments(json("a: 1"), new CountOptions().skip(3))).isEqualTo(0);
-
-        for (int i = 0; i < 10; i++) {
-            collection.insertOne(json("a: 1"));
-        }
-
-        assertThat(collection.countDocuments(json("a: 1"), new CountOptions().skip(3))).isEqualTo(7);
-        assertThat(collection.countDocuments(json("a: 1"), new CountOptions().skip(3).limit(5))).isEqualTo(5);
-        assertThat(collection.countDocuments(json("a: 1"), new CountOptions().skip(15).limit(5))).isEqualTo(0);
     }
 
     @Test
