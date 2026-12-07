@@ -404,18 +404,9 @@ class PostgresqlBackendTest extends AbstractBackendTest {
             );
     }
 
-    @Test
     @Override
-    public void testUpdatePushSlice() {
+    protected void assumePushSliceTestsEnabled() {
         assumeStrictTests();
-        super.testUpdatePushSlice();
-    }
-
-    @Test
-    @Override
-    public void testUpdatePushSortAndSlice() {
-        assumeStrictTests();
-        super.testUpdatePushSortAndSlice();
     }
 
     @Test
